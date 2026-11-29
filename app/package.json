@@ -1,0 +1,9 @@
+{
+  "name": "feltlab-app",
+  "version": "1.0.0",
+  "private": true,
+  "description": "FeltLab Poker Trainer for iPhone and Android, built with Capacitor from the website in this repository.",
+  "scripts": {
+    "web": "rm -rf www && mkdir -p www/icons && cp ../index.html ../manifest.webmanifest www/ && cp ../icons/*.png www/icons/"
+  }
+}

@@ -1850,6 +1850,6 @@ showHome();
 if(!hasLang())langPicker(true);
 }
 </script>
-<script>if('serviceWorker' in navigator&&location.protocol==='https:'){addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').catch(()=>{});});}</script>
+<script>if('serviceWorker' in navigator&&location.protocol==='https:'&&!window.Capacitor&&location.hostname!=='localhost'){addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').catch(()=>{});});}</script>
 </body>
 </html>

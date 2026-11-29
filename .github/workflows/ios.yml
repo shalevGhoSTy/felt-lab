@@ -1,0 +1,62 @@
+# Builds the iPhone app on a Mac runner. With the App Store Connect secrets set, it signs the app
+# and uploads it to TestFlight; without them, it only checks that the app builds.
+name: iPhone app
+on:
+  push:
+    branches: [main]
+    paths: ['index.html', 'app/**', '.github/workflows/ios.yml']
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: macos-latest
+    defaults: { run: { working-directory: app } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Install Capacitor
+        run: npm install --no-audit --no-fund @capacitor/core@latest @capacitor/cli@latest @capacitor/ios@latest @capacitor/assets@latest
+      - name: Create the iOS project
+        run: |
+          npm run web
+          npx cap add ios
+          npx capacitor-assets generate --ios --iconBackgroundColor '#0b0e13' --splashBackgroundColor '#0b0e13' --splashBackgroundColorDark '#0b0e13'
+          npx cap sync ios
+          P=ios/App/App/Info.plist
+          /usr/libexec/PlistBuddy -c "Add :ITSAppUsesNonExemptEncryption bool false" $P || true
+          /usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName FeltLab" $P || /usr/libexec/PlistBuddy -c "Add :CFBundleDisplayName string FeltLab" $P
+      - name: Pick project
+        run: |
+          if [ -d ios/App/App.xcworkspace ]; then echo "PROJ=-workspace ios/App/App.xcworkspace" >> $GITHUB_ENV; else echo "PROJ=-project ios/App/App.xcodeproj" >> $GITHUB_ENV; fi
+      - name: Check build (no signing)
+        env: { HAS_ASC: '${{ secrets.ASC_KEY_ID }}' }
+        run: |
+          if [ -n "$HAS_ASC" ]; then exit 0; fi
+          xcodebuild $PROJ -scheme App -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build | tail -20
+      - name: Archive and upload to TestFlight
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          if [ -z "$ASC_KEY_ID" ]; then echo "::warning::App Store Connect secrets not set: skipping TestFlight upload"; exit 0; fi
+          KEY="$RUNNER_TEMP/AuthKey_$ASC_KEY_ID.p8"; printf '%s' "$ASC_KEY_P8" > "$KEY"
+          V=$(node -p "require('./package.json').version")
+          AUTH="-allowProvisioningUpdates -authenticationKeyPath $KEY -authenticationKeyID $ASC_KEY_ID -authenticationKeyIssuerID $ASC_ISSUER_ID"
+          xcodebuild $PROJ -scheme App -configuration Release -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/FeltLab.xcarchive" $AUTH \
+            DEVELOPMENT_TEAM=$TEAM_ID CODE_SIGN_STYLE=Automatic \
+            CURRENT_PROJECT_VERSION=${{ github.run_number }} MARKETING_VERSION=$V archive | tail -30
+          cat > "$RUNNER_TEMP/export.plist" <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>upload</string>
+            <key>teamID</key><string>$TEAM_ID</string>
+            <key>signingStyle</key><string>automatic</string>
+          </dict></plist>
+          PLIST
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/FeltLab.xcarchive" \
+            -exportOptionsPlist "$RUNNER_TEMP/export.plist" -exportPath "$RUNNER_TEMP/out" $AUTH | tail -30

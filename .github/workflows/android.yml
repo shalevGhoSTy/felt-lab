@@ -1,0 +1,56 @@
+# Builds the Android app. With the signing secrets set, it makes a signed .aab for Google Play
+# (and a signed .apk); without them, a debug .apk you can install on a phone to try.
+name: Android app
+on:
+  push:
+    branches: [main]
+    paths: ['index.html', 'app/**', '.github/workflows/android.yml']
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: app } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - name: Install Capacitor
+        run: npm install --no-audit --no-fund @capacitor/core@latest @capacitor/cli@latest @capacitor/android@latest @capacitor/assets@latest
+      - name: Create the Android project
+        run: |
+          npm run web
+          npx cap add android
+          npx capacitor-assets generate --android --iconBackgroundColor '#0b0e13' --iconBackgroundColorDark '#0b0e13' --splashBackgroundColor '#0b0e13' --splashBackgroundColorDark '#0b0e13'
+          npx cap sync android
+      - name: Set version
+        run: |
+          V=$(node -p "require('./package.json').version")
+          sed -i -E "s/versionCode [0-9]+/versionCode ${{ github.run_number }}/; s/versionName \"[^\"]*\"/versionName \"$V\"/" android/app/build.gradle
+          grep -E "versionCode|versionName|targetSdk" android/app/build.gradle android/variables.gradle || true
+      - name: Build
+        env:
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          cd android && chmod +x gradlew
+          if [ -n "$KS_B64" ]; then
+            echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/upload.jks"
+            ./gradlew --no-daemon bundleRelease assembleRelease \
+              -Pandroid.injected.signing.store.file="$RUNNER_TEMP/upload.jks" \
+              -Pandroid.injected.signing.store.password="$KS_PASS" \
+              -Pandroid.injected.signing.key.alias=upload \
+              -Pandroid.injected.signing.key.password="$KS_PASS"
+          else
+            echo "::warning::No signing key set: building a debug APK for testing only"
+            ./gradlew --no-daemon assembleDebug
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: feltlab-android-${{ github.run_number }}
+          path: |
+            app/android/app/build/outputs/bundle/release/*.aab
+            app/android/app/build/outputs/apk/release/*.apk
+            app/android/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error

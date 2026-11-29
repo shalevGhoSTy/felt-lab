@@ -20,6 +20,6 @@ head = f'''<meta name="description" content="Free poker trainer: play No-Limit H
 <meta name="twitter:card" content="summary_large_image">
 '''
 src = src.replace('<meta name="viewport" content="width=device-width,initial-scale=1">', '<meta name="viewport" content="width=device-width,initial-scale=1">\n' + head, 1)
-reg = "<script>if('serviceWorker' in navigator&&location.protocol==='https:'){addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').catch(()=>{});});}</script>\n</body>"
+reg = "<script>if('serviceWorker' in navigator&&location.protocol==='https:'&&!window.Capacitor&&location.hostname!=='localhost'){addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').catch(()=>{});});}</script>\n</body>"
 i = src.rfind('</body>'); src = src[:i] + reg + src[i+7:]
 open('index.html', 'w', encoding='utf-8').write(src)

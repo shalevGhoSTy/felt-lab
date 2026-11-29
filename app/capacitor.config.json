@@ -1,0 +1,8 @@
+{
+  "appId": "com.feltlab.pokertrainer",
+  "appName": "FeltLab",
+  "webDir": "www",
+  "backgroundColor": "#0b0e13",
+  "android": { "backgroundColor": "#0b0e13" },
+  "ios": { "backgroundColor": "#0b0e13", "contentInset": "never" }
+}
